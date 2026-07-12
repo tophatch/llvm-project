@@ -2133,6 +2133,46 @@ void SubstituteParameterMappings::buildParameterMapping(
                                        OccurringIndicesForSubsumption);
   }
 
+  // A template template parameter that occurs in the constraint may itself have
+  // a parameter list that names other parameters of this template (e.g. the
+  // type of one of its non-type parameters, as in `template <typename Kind,
+  // template <Kind> typename Value>`). Those referenced parameters must be part
+  // of the mapping as well; otherwise they are dropped from the used parameter
+  // list, the remaining parameters are renumbered, and a reference to such a
+  // parameter from within the template template parameter's own parameter list
+  // resolves to the wrong mapped argument when the mapping is later checked
+  // against this template's parameter list.
+  auto MarkParamsReferencedByTemplateTemplateParms =
+      [&](llvm::SmallBitVector &Indices) {
+        bool Changed = true;
+        while (Changed) {
+          Changed = false;
+          for (unsigned I = 0, E = TemplateParams->size(); I != E; ++I) {
+            if (!Indices[I])
+              continue;
+            const auto *TTP =
+                dyn_cast<TemplateTemplateParmDecl>(TemplateParams->getParam(I));
+            if (!TTP)
+              continue;
+            llvm::SmallVector<TemplateArgument> Referenced;
+            for (const NamedDecl *P : *TTP->getTemplateParameters()) {
+              if (const auto *NTTP = dyn_cast<NonTypeTemplateParmDecl>(P))
+                Referenced.push_back(TemplateArgument(NTTP->getType()));
+              else if (const auto *TTPD = dyn_cast<TemplateTypeParmDecl>(P);
+                       TTPD && TTPD->hasDefaultArgument())
+                Referenced.push_back(TTPD->getDefaultArgument().getArgument());
+            }
+            llvm::SmallBitVector Before = Indices;
+            SemaRef.MarkUsedTemplateParameters(Referenced, /*Depth=*/0,
+                                               Indices);
+            if (Indices != Before)
+              Changed = true;
+          }
+        }
+      };
+  MarkParamsReferencedByTemplateTemplateParms(OccurringIndices);
+  MarkParamsReferencedByTemplateTemplateParms(OccurringIndicesForSubsumption);
+
   unsigned Size = OccurringIndices.count();
   // When the constraint is independent of any template parameters,
   // we build an empty mapping so that we can distinguish these cases

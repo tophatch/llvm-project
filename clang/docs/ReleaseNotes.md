@@ -847,6 +847,7 @@ latest release, please see the [Clang Web Site](https://clang.llvm.org) or the
 
 #### Bug Fixes to C++ Support
 
+- Fixed a crash when checking a concept whose template template parameter has a parameter list that names an earlier template parameter of the concept (e.g. `template <class Kind, template <Kind> class Value>`), which previously dropped that parameter from the constraint's parameter mapping and asserted with "Template argument kind mismatch". (#GH208972)
 - Fixed a preprocessor assertion failure triggered when parsing an invalid template-id starting with `::template operator`. (#GH186582)
 - Fixed a crash when a function template is defined as a non-template friend with a global scope qualifier. (#GH185341)
 - Fixed a bug of incorrect template depth for abbreviated templates. (#GH200682)
